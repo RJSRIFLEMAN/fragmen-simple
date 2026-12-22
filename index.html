@@ -1,0 +1,73 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Media Remote</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&family=Plus+Jakarta+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#060D21;color:#FFF9EC;font:14px 'Plus Jakarta Sans',sans-serif;font-variant-numeric:tabular-nums}
+header{position:sticky;top:0;background:#0B1A3C;border-bottom:1px solid #F5C76B;padding:10px}
+h1{font:600 16px Cinzel,serif;color:#F5C76B;margin:0}
+button,select{font:inherit;background:#112A58;color:inherit;border:0;border-radius:6px;padding:8px;cursor:pointer}
+.row{display:flex;gap:6px;align-items:center;margin-top:6px}.row>*{flex:1;min-width:0}
+#time{font-size:28px}.warn{color:#D9A13B}.danger{color:#E86F51}
+li{display:flex;gap:6px;align-items:center;padding:4px 8px;border-bottom:1px solid #ffffff18}
+li .name{flex:1;text-align:left;background:none}
+li.on{background:#C43E4B66}li.missing{opacity:.45}ol{margin:0;padding:0}
+</style>
+<header>
+<h1>Fragmen Media Remote</h1>
+<div id="info"></div>
+<div id="now">Belum ada yang diputar</div>
+<div id="time">00:00</div>
+<input id="seek" type="range" step="0.1" value="0" aria-label="Seek" style="width:100%">
+<div class="row"><button id="prev">Prev</button><button id="toggle">Play / Pause</button><button id="stop">Stop</button><button id="next">Next</button></div>
+<div class="row">Volume <input id="vol" type="range" max="1" step="0.01" value="1"></div>
+<div class="row">
+<select id="end" aria-label="Saat selesai"><option value="clear">Selesai: hilang</option><option value="hold">Selesai: tahan</option><option value="loop">Ulang terus</option></select>
+<select id="fit" aria-label="Ukuran video"><option value="cover">Layar penuh</option><option value="contain">Utuh</option></select>
+</div>
+</header>
+<ol id="list"></ol>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const $ = id => document.getElementById(id)
+let s = { i: -1, state: 'stopped' }, seen = 0, conn = ''
+const audio = CUES.map(() => false)
+const clock = t => [t / 60, t % 60].map(x => String(Math.floor(x)).padStart(2, '0')).join(':')
+const send = link(m => {
+  if (m.cmd !== 'status') return
+  s = m; seen = Date.now(); render()
+}, c => { conn = c; render() })
+function play(i) {
+  if (i >= 0 && i < CUES.length) send({ cmd: 'play', i, vol: +$('vol').value, end: $('end').value, fit: $('fit').value, audio: audio[i] })
+}
+const items = CUES.map((c, i) => {
+  const li = document.createElement('li')
+  const name = Object.assign(document.createElement('button'), { className: 'name', textContent: `${i + 1}. ${c.title}`, onclick: () => play(i) })
+  const mode = Object.assign(document.createElement('button'), { textContent: 'VID', onclick: () => { audio[i] = !audio[i]; mode.textContent = audio[i] ? 'AUD' : 'VID' } })
+  li.append(name, mode); $('list').append(li)
+  fetch(c.file, { method: 'HEAD' }).then(r => {
+    if (!r.ok || r.headers.get('content-type')?.includes('html')) { li.className = 'missing'; name.textContent += ' (file belum ada)' }
+  })
+  return li
+})
+function render() {
+  const online = Date.now() - seen < 3000, left = Math.max(0, (s.d || 0) - (s.t || 0))
+  $('info').textContent = `${conn}. ${online ? 'Display aktif' : 'Display belum aktif'}. ${s.err || ''}`
+  $('now').textContent = s.i < 0 ? 'Belum ada yang diputar' : `${s.state.toUpperCase()}: ${CUES[s.i].title}`
+  $('time').textContent = `${clock(s.t || 0)} / ${clock(s.d || 0)}  -${clock(left)}`
+  $('time').className = s.state === 'playing' && s.d ? (left < 5 ? 'danger' : left < 10 ? 'warn' : '') : ''
+  $('seek').max = s.d || 1; $('seek').value = s.t || 0
+  items.forEach((li, i) => li.classList.toggle('on', i === s.i && s.state === 'playing'))
+}
+const stop = () => send({ cmd: 'stop', ms: 800 })
+$('toggle').onclick = () => s.state === 'playing' ? send({ cmd: 'pause' }) : s.state === 'paused' ? send({ cmd: 'resume' }) : play(Math.max(s.i, 0))
+$('stop').onclick = stop
+$('prev').onclick = () => play(s.i - 1)
+$('next').onclick = () => play(s.i + 1)
+$('vol').oninput = e => send({ cmd: 'vol', vol: +e.target.value })
+$('seek').onchange = e => send({ cmd: 'seek', t: +e.target.value })
+addEventListener('keydown', e => {
+  if (e.key === ' ') { e.preventDefault(); $('toggle').click() }
+  if (e.key === 'Escape') stop()
+})
+setInterval(render, 1000)
+</script>

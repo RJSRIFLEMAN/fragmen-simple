@@ -1,0 +1,55 @@
+<!doctype html><meta charset="utf-8"><title>Display</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent!important}
+video{position:fixed;inset:0;width:100%;height:100%;opacity:0;transition:opacity .4s}
+</style>
+<video playsinline preload="auto"></video><video playsinline preload="auto"></video>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const decks = [...document.querySelectorAll('video')]
+let n = 0, i = -1, state = 'stopped', err = '', vol = 1, end = 'clear', audio = false
+const v = () => decks[n]
+const show = el => el.style.opacity = audio ? 0 : 1
+function ramp(el, to, ms, done) {
+  clearInterval(el.timer)
+  const from = el.volume, start = Date.now()
+  el.timer = setInterval(() => {
+    const p = Math.min(1, (Date.now() - start) / ms)
+    el.volume = from + (to - from) * p
+    if (p === 1) { clearInterval(el.timer); done && done() }
+  }, 20)
+}
+function hide(el, ms) {
+  el.onended = null
+  el.style.transitionDuration = ms + 'ms'; el.style.opacity = 0
+  ramp(el, 0, ms, () => el.pause())
+}
+function play(m) {
+  const old = v(); n = 1 - n
+  const el = v(), mine = i = m.i
+  hide(old, 400)
+  clearInterval(el.timer); el.onended = null
+  vol = m.vol; end = m.end; audio = m.audio; err = ''
+  el.src = CUES[i].file; el.loop = end === 'loop'; el.volume = 0
+  el.style.objectFit = m.fit; el.style.transitionDuration = '400ms'
+  el.onended = () => { state = 'ended'; if (end === 'clear') hide(el, 600) }
+  el.play().then(() => {
+    if (v() !== el || i !== mine || state === 'stopped') return
+    show(el); ramp(el, vol, 300); state = 'playing'
+  }).catch(e => {
+    if (v() !== el || e.name === 'AbortError') return
+    state = 'stopped'; err = e.name === 'NotAllowedError' ? 'Klik halaman Display sekali, lalu Play lagi' : 'File gagal diputar'
+  })
+  state = 'loading'
+}
+const send = link(m => {
+  if (m.cmd === 'play') play(m)
+  if (m.cmd === 'pause') { v().pause(); state = 'paused' }
+  if (m.cmd === 'resume') { v().play(); state = 'playing' }
+  if (m.cmd === 'stop') { decks.forEach(el => hide(el, m.ms)); state = 'stopped' }
+  if (m.cmd === 'seek') v().currentTime = m.t
+  if (m.cmd === 'vol') { vol = m.vol; clearInterval(v().timer); v().volume = vol }
+}, () => {})
+setInterval(() => send({ cmd: 'status', i, state, err, t: v().currentTime, d: v().duration || 0 }), 500)
+</script>
