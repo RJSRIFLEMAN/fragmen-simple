@@ -1,5 +1,5 @@
 // Isi dengan Project URL dan anon/publishable key Supabase (JANGAN service_role).
-window.CONFIG = { url: '', key: '', room: 'fragmen-natal' }
+window.CONFIG = { url: 'https://zhptksytrkpbidwvshoc.supabase.co', key: 'sb_publishable_s8cejGxSptq0pEn4kbpkfg_6TgY9qHv', room: 'fragmen-natal' }
 // Nama harus persis sama dengan file di folder media/
 window.CUES = [
   'Narasi (Adakah Tempat Baginya)', 'Keluarga Menuju Ke Kota', 'Jamur Inn (Libur Tlah Tiba)',
